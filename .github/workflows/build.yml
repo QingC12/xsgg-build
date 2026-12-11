@@ -1,0 +1,84 @@
+name: app
+
+# 只做一件事：拉私有仓库的源码，编译，产出 Reader.ipa。
+# 本仓库不存放任何源码，只有一个 workflow 文件。
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 私有仓库分支名
+        type: string
+        default: main
+      debug:
+        description: 失败时输出构建日志（默认关闭，避免日志里出现源码片段）
+        type: string
+        default: 'false'
+  repository_dispatch:
+    types: [app-build]
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+
+concurrency:
+  group: app-build
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - name: Checkout private sources
+        uses: actions/checkout@v4
+        with:
+          repository: QingC12/XSGG
+          ref: ${{ github.event.inputs.ref || 'main' }}
+          ssh-key: ${{ secrets.XSGG_DEPLOY_KEY }}
+          path: src
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          echo "commit: $(git -C src rev-parse --short HEAD)"
+
+      - name: Build
+        run: |
+          set -uo pipefail
+          cd src
+          rc=0
+          bash build.sh > /tmp/build.log 2>&1 || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::build failed with exit code $rc"
+            if [ "${{ github.event.inputs.debug }}" = "true" ]; then
+              tail -120 /tmp/build.log
+            else
+              echo "构建失败。需要看日志时，手动运行本 workflow 并把 debug 设为 true。"
+            fi
+            exit "$rc"
+          fi
+          grep -E '^(swift files|archs|binary|ipa|version)' /tmp/build.log || true
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reader-ipa
+          path: src/out/Reader.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view latest >/dev/null 2>&1 || \
+            gh release create latest --title "最新构建" --notes "自动构建产物，未签名，用 TrollStore 安装。" --prerelease
+          gh release upload latest src/out/Reader.ipa --clobber
+          echo "done"
