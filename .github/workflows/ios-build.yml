@@ -1,0 +1,27 @@
+name: ios-build
+# 私有仓库自建（备用通道）。日常构建走公开仓库，这里只在 workflow_dispatch 手动触发。
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build
+        run: bash build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reader-ipa
+          path: out/Reader.ipa
+          if-no-files-found: error
+          retention-days: 14
