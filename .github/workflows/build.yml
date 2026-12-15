@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - name: Checkout private sources
@@ -63,13 +63,21 @@ jobs:
             fi
             exit "$rc"
           fi
-          grep -E '^(swift files|archs|binary|ipa|version)' /tmp/build.log || true
+          grep -E '^(SDK|swift files|icns|dsym|archs|binary|ipa|version)' /tmp/build.log || true
 
       - name: Upload ipa
         uses: actions/upload-artifact@v4
         with:
           name: Reader-ipa
           path: src/out/Reader.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload dsym
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reader-dsym
+          path: src/out/Reader.dSYM.zip
           if-no-files-found: error
           retention-days: 30
 
