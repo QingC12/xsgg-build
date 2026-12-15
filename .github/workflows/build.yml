@@ -57,6 +57,7 @@ jobs:
           if [ "$rc" -ne 0 ]; then
             echo "::error::build failed with exit code $rc"
             if [ "${{ github.event.inputs.debug }}" = "true" ]; then
+              grep -n -E "error:" -A 5 /tmp/build.log | head -160 || true
               tail -120 /tmp/build.log
             else
               echo "构建失败。需要看日志时，手动运行本 workflow 并把 debug 设为 true。"
