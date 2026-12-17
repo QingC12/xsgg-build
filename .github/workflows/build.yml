@@ -60,7 +60,8 @@ jobs:
               grep -n -E "error:" -A 5 /tmp/build.log | head -160 || true
               tail -120 /tmp/build.log
             else
-              echo "构建失败。需要看日志时，手动运行本 workflow 并把 debug 设为 true。"
+              echo "构建失败。以下仅显示错误位置和测试标签，不输出源码片段。"
+              python3 -c 'import re,sys; rows=open(sys.argv[1],encoding="utf-8",errors="replace").read().splitlines(); pat=re.compile(r"(?:\.swift:\d+:\d+: error:|^FATAL [A-Za-z0-9_.-]+|^FAIL:|^.*[Cc]ompat.*failed=)"); [print(x[:600]) for x in rows if pat.search(x)]' /tmp/build.log
             fi
             exit "$rc"
           fi
