@@ -30,7 +30,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - name: Checkout private sources
         uses: actions/checkout@v4
@@ -53,7 +53,24 @@ jobs:
           set -uo pipefail
           cd src
           rc=0
-          bash build.sh > /tmp/build.log 2>&1 || rc=$?
+          bash build.sh > /tmp/build.log 2>&1 &
+          build_pid=$!
+          monitor_progress() {
+            last_progress=""
+            while kill -0 "$build_pid" 2>/dev/null; do
+              progress="$(grep -E '^(SDK:|swift files:|source compatibility:|PASS |FAIL:|FATAL |runtime-compat passed=|remote cache compatibility:|jsoup-compat |binary:|── compiling|ipa:|version:)' /tmp/build.log | tail -n 1 || true)"
+              if [ -n "$progress" ] && [ "$progress" != "$last_progress" ]; then
+                echo "$progress"
+                last_progress="$progress"
+              fi
+              sleep 15
+            done
+          }
+          monitor_progress &
+          monitor_pid=$!
+          wait "$build_pid" || rc=$?
+          kill "$monitor_pid" 2>/dev/null || true
+          wait "$monitor_pid" 2>/dev/null || true
           if [ "$rc" -ne 0 ]; then
             echo "::error::build failed with exit code $rc"
             if [ "${{ github.event.inputs.debug }}" = "true" ]; then
